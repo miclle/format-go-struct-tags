@@ -1,5 +1,5 @@
 ---
-name: go-struct-tags
+name: format-go-struct-tags
 description: Align Go struct tag columns in selected .go files. Use when the user asks to check, preview, or apply struct tag alignment.
 ---
 

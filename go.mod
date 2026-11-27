@@ -1,3 +1,3 @@
-module github.com/miclle/go-struct-tags
+module github.com/miclle/format-go-struct-tags
 
 go 1.20

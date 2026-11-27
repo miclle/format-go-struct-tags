@@ -1,4 +1,4 @@
-# go-struct-tags
+# format-go-struct-tags
 
 给 Codex 和 Claude Code 使用的 Go 结构体标签对齐 skill。它按字段中标签出现的顺序对齐各列，只修改标签项之间的空格。字段类型、注释、标签值和文件其他排版都保留原样。
 
@@ -15,7 +15,7 @@
 运行环境需要 Go 1.20 或更高版本。格式化器随 skill 分发，只使用 Go 标准库。在项目目录运行以下命令即可安装：
 
 ```sh
-npx skills add miclle/go-struct-tags
+npx skills add miclle/format-go-struct-tags
 ```
 
 也可以用 Git 直接安装到个人 skills 目录。
@@ -23,16 +23,16 @@ npx skills add miclle/go-struct-tags
 **Codex**
 
 ```sh
-git clone https://github.com/miclle/go-struct-tags.git "${CODEX_HOME:-$HOME/.codex}/skills/go-struct-tags"
+git clone https://github.com/miclle/format-go-struct-tags.git "${CODEX_HOME:-$HOME/.codex}/skills/format-go-struct-tags"
 ```
 
 **Claude Code**
 
 ```sh
-git clone https://github.com/miclle/go-struct-tags.git "$HOME/.claude/skills/go-struct-tags"
+git clone https://github.com/miclle/format-go-struct-tags.git "$HOME/.claude/skills/format-go-struct-tags"
 ```
 
-也可以下载仓库 ZIP，将解压后含有 `SKILL.md` 的目录命名为 `go-struct-tags`，放入相应的 skills 目录。安装后打开新会话。
+也可以下载仓库 ZIP，将解压后含有 `SKILL.md` 的目录命名为 `format-go-struct-tags`，放入相应的 skills 目录。安装后打开新会话。
 
 ## 使用
 
@@ -43,7 +43,7 @@ git clone https://github.com/miclle/go-struct-tags.git "$HOME/.claude/skills/go-
 也可以从项目目录直接运行，例如使用 Codex 的安装位置：
 
 ```sh
-skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/go-struct-tags"
+skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/format-go-struct-tags"
 GOWORK=off GOFLAGS='' go -C "$skill_dir" run ./scripts --diff -- "$PWD/models.go"
 ```
 

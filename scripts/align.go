@@ -280,7 +280,7 @@ func replaceFile(path string, before, after []byte, mode os.FileMode) error {
 	}
 	defer f.Close()
 
-	backup, err := os.CreateTemp(filepath.Dir(path), ".go-struct-tags-backup-*")
+	backup, err := os.CreateTemp(filepath.Dir(path), ".format-go-struct-tags-backup-*")
 	if err != nil {
 		return err
 	}
