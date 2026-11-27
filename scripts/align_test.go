@@ -38,24 +38,26 @@ var text = |json:"id" db:"id"|
 	for _, eol := range []string{"\n", "\r\n"} {
 		before := []byte(strings.ReplaceAll(strings.TrimSuffix(src, "\n"), "\n", eol))
 		expected := []byte(strings.ReplaceAll(strings.TrimSuffix(want, "\n"), "\n", eol))
-		got, err := align("sample.go", before)
-		if err != nil || !bytes.Equal(got, expected) {
-			t.Fatalf("alignment error %v\ngot:\n%s\nwant:\n%s", err, got, expected)
+		checkAlignment(t, before, expected)
+	}
+}
+
+// Compare the whole file, including bytes outside tag literals, on both passes.
+func checkAlignment(t *testing.T, src, want []byte) {
+	t.Helper()
+	for pass := 1; pass <= 2; pass++ {
+		got, err := align("sample.go", src)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("alignment pass %d: %v\ngot:\n%s\nwant:\n%s", pass, err, got, want)
 		}
-		again, err := align("sample.go", got)
-		if err != nil || !bytes.Equal(again, got) {
-			t.Fatalf("second pass changed the result: %v\n%s", err, again)
-		}
+		src = got
 	}
 }
 
 func TestRaggedColumnsAndOffsets(t *testing.T) {
-	src := "package p\ntype S struct {\n\tA int `j:\"a\" xx:\"1\" a:\"\"`\n\tLong int `j:\"b\" x:\"2\" b:\"\"`\n\tC int `j:\"c\"`\n}"
+	src := "package p\ntype S struct {\n\tA int `j:\"a\" xx:\"1\" a:\"\"`\n\tLong int `j:\"b\" x:\"2\" b:\"\"`\n\tC int `j:\"this_long_single_tag_does_not_widen_the_next_column\"`\n}"
 	want := strings.NewReplacer(`j:"a" xx:`, `j:"a"    xx:`, `x:"2" b:`, `x:"2"  b:`).Replace(src)
-	got, err := align("example.go", []byte(src))
-	if err != nil || string(got) != want {
-		t.Fatalf("align = %q, %v; want %q", got, err, want)
-	}
+	checkAlignment(t, []byte(src), []byte(want))
 }
 
 func TestTagValues(t *testing.T) {
@@ -93,10 +95,7 @@ func TestInvalidGoNeverWritten(t *testing.T) {
 func TestJapaneseTagWidths(t *testing.T) {
 	src := []byte("package p\ntype S struct {\n A int `t:\"キー\" db:\"a\"`\n B int `t:\"キイ\" db:\"b\"`\n C int `t:\"ｷｰ\" db:\"c\"`\n}\n")
 	want := bytes.Replace(src, []byte(`t:"ｷｰ" db:`), []byte(`t:"ｷｰ"   db:`), 1)
-	got, err := align("sample.go", src)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("align = %q, %v; want %q", got, err, want)
-	}
+	checkAlignment(t, src, want)
 }
 
 func TestWritePreservesHardLinks(t *testing.T) {
@@ -123,4 +122,70 @@ func TestWritePreservesHardLinks(t *testing.T) {
 	if err != nil || !bytes.Equal(got, after) {
 		t.Fatalf("content after stale write = %q, %v; want %q", got, err, after)
 	}
+}
+
+// Source of the before/after fixture: github.com/momaek/formattag, v0.0.10 README.
+func TestFormattagReadme(t *testing.T) {
+	input, err := os.ReadFile("testdata/formattag/before.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/formattag/after.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAlignment(t, input, want)
+}
+
+func TestMultilineFieldTags(t *testing.T) {
+	src := strings.ReplaceAll(`package p
+type S struct {
+ A string |k:"before" db:"a"|
+ F func(
+     int,
+ ) string |k:"f" db:"f"| // keep the function signature as written
+ B string |k:"b" db:"b"|
+
+ Nested struct {
+  X int |i:"one" db:"x"|
+  Y int |i:"y" db:"y"|
+ } |o:"container" db:"nested"|
+ N int |o:"n" db:"n"|
+ // A comment between fields starts another group.
+ End string |o:"isolated"   db:"e"|
+}
+`, "|", "\x60")
+	want := strings.NewReplacer(
+		`k:"f" db`, `k:"f"      db`,
+		`k:"b" db`, `k:"b"      db`,
+		`i:"y" db`, `i:"y"   db`,
+		`o:"n" db`, `o:"n"     db`,
+	).Replace(src)
+	for _, eol := range []string{"\n", "\r\n"} {
+		checkAlignment(t, []byte(strings.ReplaceAll(src, "\n", eol)), []byte(strings.ReplaceAll(want, "\n", eol)))
+	}
+}
+
+func TestUnsupportedAndIsolatedFields(t *testing.T) {
+	src := strings.ReplaceAll(`package p
+type S struct {
+ Solo int |  k:"a"   db:"b"  |
+ Quoted int "k:\"quoted\"   db:\"q\""
+ A int |k:"aaa"    db:"a"|; B int |k:"b"   db:"b"|
+ Raw int |k:"a"
+ db:"c"|
+ One int |k:"short"    db:"short"|
+ Nested struct {
+  Inner int |k:"last"   db:"last"| } |k:"outer"    db:"outer"|
+ Tail int |k:"tail"  db:"tail"|
+}
+`, "|", "\x60")
+	checkAlignment(t, []byte(src), []byte(src))
+}
+
+func TestCRLFRawTagSharesClosingLine(t *testing.T) {
+	// The closing backtick is the first byte after CRLF and shares its line
+	// with the outer tag. Neither that tag nor its isolated sibling may move.
+	src := []byte("package p\r\ntype S struct {\r\n Outer struct {\r\n  A int `k:\"a\"\r\n` } `k:\"outer\"   db:\"o\"`\r\n B int `k:\"b\"   db:\"b\"`\r\n}\r\n")
+	checkAlignment(t, src, src)
 }

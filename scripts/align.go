@@ -91,6 +91,11 @@ type row struct {
 	col   int // display column of the current tag key
 }
 
+type fieldLayout struct {
+	startLine, endLine int
+	tag                row
+}
+
 type edit struct {
 	span
 	spaces int
@@ -103,30 +108,45 @@ func align(path string, src []byte) ([]byte, error) {
 		return nil, err
 	}
 	file := fset.File(root.Pos())
-	var edits []edit
+	// Count field boundaries across nesting levels. Two fields on the same line
+	// cannot be aligned independently without moving the other field's columns.
+	var structs [][]fieldLayout
+	fieldsOnLine := make(map[int]int)
 	ast.Inspect(root, func(node ast.Node) bool {
 		st, ok := node.(*ast.StructType)
 		if !ok {
 			return true
 		}
-		var group []row
-		prev := 0
+		fields := make([]fieldLayout, 0, len(st.Fields.List))
 		for _, field := range st.Fields.List {
-			pos := file.PositionFor(field.Pos(), false)
-			line := pos.Line
-			r, ok := tagRow(src, file, field, pos)
-			if !ok || line != prev+1 {
+			layout := inspectField(src, file, field)
+			fields = append(fields, layout)
+			fieldsOnLine[layout.startLine]++
+			if layout.endLine != layout.startLine {
+				fieldsOnLine[layout.endLine]++
+			}
+		}
+		structs = append(structs, fields)
+		return true
+	})
+
+	var edits []edit
+	for _, fields := range structs {
+		var group []row
+		var prevEnd int
+		for _, f := range fields {
+			eligible := len(f.tag.parts) > 0 && fieldsOnLine[f.startLine] == 1 && fieldsOnLine[f.endLine] == 1
+			if !eligible || f.startLine != prevEnd+1 {
 				edits = appendGroup(edits, group, src)
 				group = nil
 			}
-			if ok {
-				group = append(group, r)
+			if eligible {
+				group = append(group, f.tag)
 			}
-			prev = line
+			prevEnd = f.endLine
 		}
 		edits = appendGroup(edits, group, src)
-		return true
-	})
+	}
 	if len(edits) == 0 {
 		return src, nil
 	}
@@ -142,26 +162,35 @@ func align(path string, src []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func tagRow(src []byte, file *token.File, f *ast.Field, pos token.Position) (row, bool) {
-	if f.Tag == nil || f.Tag.Value[0] != '`' || pos.Line != file.PositionFor(f.Tag.Pos(), false).Line {
-		return row{}, false
+func inspectField(src []byte, file *token.File, f *ast.Field) fieldLayout {
+	start := file.PositionFor(f.Pos(), false)
+	layout := fieldLayout{startLine: start.Line, endLine: file.PositionFor(f.End()-1, false).Line}
+	if f.Tag == nil || f.Tag.Value[0] != '`' {
+		return layout
 	}
-	start := file.Offset(f.Tag.Pos())
-	lineStart := pos.Offset - pos.Column + 1
-	if len(bytes.TrimSpace(src[lineStart:pos.Offset])) != 0 {
-		return row{}, false
+	tag := file.PositionFor(f.Tag.Pos(), false)
+	contentStart := tag.Offset + 1
+	// Older Go parsers omit CR bytes when calculating a raw literal's End().
+	// Even a skipped multiline tag needs its physical end for grouping siblings.
+	length := bytes.IndexByte(src[contentStart:], '`')
+	if length < 0 {
+		return layout
 	}
-	// Read the original bytes. The Go scanner strips carriage returns from raw literals.
-	content := src[start+1:]
-	end := bytes.IndexByte(content, '`')
-	if end < 0 || bytes.IndexAny(content[:end], "\r\n") >= 0 {
-		return row{}, false
+	closeOffset := contentStart + length
+	layout.endLine = file.PositionFor(file.Pos(closeOffset), false).Line
+	content := src[contentStart:closeOffset]
+	if bytes.IndexAny(content, "\r\n") >= 0 {
+		return layout
 	}
-	parts := tagParts(string(content[:end]), start+1)
-	if len(parts) == 0 {
-		return row{}, false
+	lineStart := start.Offset - start.Column + 1
+	if len(bytes.TrimSpace(src[lineStart:start.Offset])) != 0 {
+		return layout
 	}
-	return row{parts: parts, col: advance(0, src[lineStart:parts[0].start])}, true
+	parts := tagParts(string(content), contentStart)
+	if len(parts) > 0 {
+		layout.tag = row{parts: parts, col: advance(0, src[tag.Offset-tag.Column+1:parts[0].start])}
+	}
+	return layout
 }
 
 // Keep each key and its quoted value as one source span, including all escapes.
