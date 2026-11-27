@@ -1,6 +1,8 @@
 # format-go-struct-tags
 
-给 Codex 和 Claude Code 使用的 Go 结构体标签对齐 skill。它按字段中标签出现的顺序对齐各列，只修改标签项之间的空格。字段类型、注释、标签值和文件其他排版都保留原样。
+English · [简体中文](README.zh-CN.md)
+
+An agent skill for Codex and Claude Code that aligns Go struct tags in columns. It keeps entries in their original order and adjusts only the spaces between them.
 
 ```diff
  type User struct {
@@ -10,15 +12,15 @@
  }
 ```
 
-## 安装
+## Installation
 
-运行环境需要 Go 1.20 或更高版本。格式化器随 skill 分发，只使用 Go 标准库。在项目目录运行以下命令即可安装：
+The bundled formatter requires Go 1.20 or later and uses only the Go standard library. To install the skill for a project, run this command in the project directory:
 
 ```sh
 npx skills add miclle/format-go-struct-tags
 ```
 
-也可以用 Git 直接安装到个人 skills 目录。
+For a personal installation, clone the repository into your agent’s skills directory.
 
 **Codex**
 
@@ -32,28 +34,30 @@ git clone https://github.com/miclle/format-go-struct-tags.git "${CODEX_HOME:-$HO
 git clone https://github.com/miclle/format-go-struct-tags.git "$HOME/.claude/skills/format-go-struct-tags"
 ```
 
-也可以下载仓库 ZIP，将解压后含有 `SKILL.md` 的目录命名为 `format-go-struct-tags`，放入相应的 skills 目录。安装后打开新会话。
+You can also download the repository as a ZIP, rename the extracted directory containing `SKILL.md` to `format-go-struct-tags`, and place it in your agent’s skills directory. Start a new session after installing.
 
-## 使用
+## Usage
 
-- “检查这次改动里的 Go 结构体标签是否对齐。”
-- “预览 models.go 的标签对齐差异。”
-- “把 models.go 和 api.go 的 struct tag 对齐。”
+Ask your agent to check, preview, or apply alignment:
 
-也可以从项目目录直接运行，例如使用 Codex 的安装位置：
+- “Check the Go struct tags in my changed files.”
+- “Show me how the struct tags in models.go would change.”
+- “Align the struct tags in models.go and api.go.”
+
+To preview changes directly from your project directory, set `skill_dir` to the installed skill. This example uses the personal Codex installation above:
 
 ```sh
 skill_dir="${CODEX_HOME:-$HOME/.codex}/skills/format-go-struct-tags"
 GOWORK=off GOFLAGS='' go -C "$skill_dir" run ./scripts --diff -- "$PWD/models.go"
 ```
 
-把 `--diff` 换成 `--check` 可以列出需要对齐的文件，换成 `--write` 可以写回。检查模式在所有文件都已对齐时静默成功，有待对齐文件或执行错误时返回非零状态。
+Use `--check` to list files that need alignment. It exits silently with status zero when all files are aligned and returns a nonzero status if a file needs changes or an error occurs. Use `--write` to apply changes in place, preserving hard links and extended attributes.
 
-写回时原地更新文件，保留硬链接和扩展属性。标签里的空格参与 Go 结构体类型身份判定。若代码依赖两个结构体的标签完全相同，单独格式化其中一处可能导致编译失败。skill 写回后会用目标项目的构建配置检查相关包。手动运行时，也请编译相应包及其测试。
+Go includes the entire tag string in struct type identity. If two struct types must match exactly, formatting just one of them can cause a compile error. After writing changes, the skill instructs the agent to compile the affected packages and their tests with the project’s build settings. Run the same checks if you invoke the formatter directly.
 
-## 对齐范围
+## Alignment rules
 
-相邻字段在同一个结构体内分组。跨行字段按声明的起止行判断是否相邻，按末行上标签的实际位置计算列宽。下面三个字段属于同一组，格式化后第二项 `db` 在同一列：
+Adjacent fields in the same struct form a group. A multiline declaration joins its siblings when their boundary lines are adjacent. The formatter measures columns on the line containing the tag. In this example, all three `db` entries align:
 
 ```go
 type Config struct {
@@ -65,14 +69,14 @@ type Config struct {
 }
 ```
 
-- 嵌套结构体的内部字段独立对齐。右花括号后的标签属于外层字段，可与相邻的外层字段对齐。字段之间的空行、独占一行的注释和无标签字段都会分隔组。
-- 第一项标签保持原位，从第二项起按列对齐。只有一项标签的字段不会撑宽其他字段的第二列。组内只有一个字段时，原有空格全部保留。
-- 每个标签须写在同一行的一对反引号内。双引号形式的 Go 标签字面量、跨行的标签字面量、无法解析的标签，以及共用声明起止行的多个字段均保持原样。
-- 仅调整标签项之间的空格。`env-delim:","`、`json:",omitempty"`、带转义引号的值及标签原有顺序均保留。源码语法错误会报告文件位置。
+- Nested struct members form their own groups. A tag after the closing brace belongs to the outer field and can align with its siblings. Blank lines, standalone comments between fields, and untagged fields break a group.
+- The first entry stays in place. Later entries align by position. A field with a single entry does not widen the second column, and a field in a group of its own keeps its original spacing.
+- The formatter handles single-line tags enclosed in backticks. It skips double-quoted, multiline, or malformed tag literals, as well as fields that share a declaration boundary line.
+- Values such as `env-delim:","`, `json:",omitempty"`, and strings with escaped quotes retain their exact spelling. Go syntax errors are reported with their source location.
 
-列宽按八列制表位、Unicode 17.0 东亚宽字符、全角字符和零宽组合标记估算。编辑器使用不同制表位或渲染复合 emoji 时，视觉位置可能有差异。
+Display width is estimated using eight-column tab stops, Unicode 17.0 East Asian wide and fullwidth characters, and zero-width combining marks. Editors with different tab settings or rendering for compound emoji may display columns differently.
 
-## 开发验证
+## Running the tests
 
 ```sh
 go test ./...
